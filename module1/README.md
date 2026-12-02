@@ -1,6 +1,6 @@
 # Module 1：几何建模、2R/3R 与 DLS IK — 学习目标详解
 
-> 本文件是 [`../month1_plan.md`](../month1_plan.md) Module 1（15h）的展开，把模块目标细化为一组**可逐个检查**的子目标。
+> 本文件对应主计划 [`../milestones_plan.md`](../milestones_plan.md) 第一幕 `MS01–MS03` 的理论与题库展开（原旧版归档见 [`../archive/month1_plan_v1_202607.md`](../archive/month1_plan_v1_202607.md)）。
 > 配套考题：题目与出题意图见 [exam.md](exam.md)，参考答案与评分要点见 [sol.md](sol.md)。
 > 本地书籍：`../books/Modern Robotics.pdf`（Lynch & Park，下称 MR）、`../books/Introduction to Robotics Mechanics and Control.pdf`（Craig）。
 
@@ -62,7 +62,7 @@ flowchart LR
 
 **材料与理由**：
 
-- 主读：MR Ch.2（配置空间）+ Ch.3 前三节（SO(3)、SE(3)、齐次变换），`../books/Modern Robotics.pdf`。理由：全月所有推导与代码沿用 MR 的记号体系，符号从源头统一，避免后期换算。
+- 主读：MR Ch.2 §2.1–2.3、§2.5（§2.4 Pfaffian/非完整约束略读，知道定义即可）+ Ch.3 前三节（SO(3)、SE(3)、齐次变换），`../books/Modern Robotics.pdf`。理由：全月所有推导与代码沿用 MR 的记号体系，符号从源头统一，避免后期换算。习题选做 §2.8 的 2.24–2.27、2.29（Grübler 计数、2R/3R 的 C-space 与 workspace，MR 官网有官方解答）。
 - 对照：Craig Ch.2（spatial descriptions and transformations），`../books/Introduction to Robotics Mechanics and Control.pdf`。理由：同一内容的传统讲法，30 分钟过完即可，不做题。
 - 视频：[Northwestern MR 官网](https://hades.mech.northwestern.edu/index.php/Modern_Robotics)的 Ch.2/3 配套 Lightboard 视频。理由：作者本人逐节讲解且免费；你已会的内容 1.5 倍速过即可。
 - 取舍：Ch.3 的指数坐标细节与四元数（附录 B）先跳过，O2 用到再回看。

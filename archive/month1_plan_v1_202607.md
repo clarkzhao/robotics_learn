@@ -128,7 +128,7 @@ $$
 p(q)=
 \begin{bmatrix}
 l_1\cos q_1+l_2\cos(q_1+q_2)\\
-l_1\sin q_1+l_2\cos(q_1+q_2)
+l_1\sin q_1+l_2\sin(q_1+q_2)
 \end{bmatrix}
 $$
 
@@ -885,7 +885,7 @@ $$
 p(q)=
 \begin{bmatrix}
 l_1\cos q_1+l_2\cos(q_1+q_2)\\
-l_1\sin q_1+l_2\cos(q_1+q_2)
+l_1\sin q_1+l_2\sin(q_1+q_2)
 \end{bmatrix}
 $$
 
