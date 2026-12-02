@@ -1000,25 +1000,32 @@ T_q\mathcal C&=\ker J_c(q)
 
 ---
 
-### 延伸：与后续模块的三个接口
+### 延伸：与后续 Milestone（MS2 / MS3）的三个接口
 
-**1. Workspace 边界 = 奇异位形的像。**
+**1. Workspace 边界 \(\partial\mathcal{W}_R\) 与奇异位形像集 \(f(\Sigma)\)：单向包含而非恒等。**
 
-对机械臂正运动学 \(f\)，奇异位形是 \(\operatorname{rank} J\) 下降的临界点，而临界点的像（critical values）构成末端可达集的边界。所以 Q1 中 workspace 内外边界（\(q_2=0,\pi\)）与 exam Q6 中奇异位形（\(q_2=0,\pi\)）答案相同并非巧合——自由度计数的世界观与秩的世界观，正是在"能力边界"上汇合。
+对无关节限位的光滑正运动学映射 \(f: T^n \to \mathbb{R}^m\)，由微分拓扑**淹没定理（Submersion Theorem）**：若 \(\operatorname{rank} J(q) = m\)（正则点），则 \(f\) 在 \(q\) 邻域是开映射，\(f(q)\) 必落在可达集内部 \(\operatorname{int}(\mathcal{W}_R)\)。取逆否命题立得普遍成立的单向包含关系：
+
+\[
+\partial\mathcal{W}_R \subseteq f(\Sigma), \qquad \Sigma = \{q \mid \operatorname{rank} J(q) < m\}
+\]
+
+（若存在机械关节限位 \(\mathcal{Q}_{\text{free}}\)，则为 \(\partial\mathcal{W}_R \subseteq f(\Sigma) \cup f(\partial\mathcal{Q}_{\text{free}})\)。）
+**注意反之一般不成立（\(f(\Sigma) \not\subseteq \partial\mathcal{W}_R\)）**！本课就有极佳反例：当等长平面 `2R`（\(l_1 = l_2 = l\)）完全折叠（\(q_2 = \pi\)）时，\(\operatorname{rank} J(q_1, \pi) = 1 < 2\) 属于奇异位形，但指尖落在实心圆盘 \(\mathcal{W}_R = D(0, 2l)\) 正中央的**内部原点 \((0,0)\)**（内部临界值点，而非拓扑边界点；在 `3R` 冗余臂中也普遍存在内部共线奇异圆）。仅当无关节限位**且两杆不等长（\(l_1 \neq l_2\)）**时，平面 `2R` 的奇异像集才恰好等于圆环内外两条拓扑边界 \(f(\Sigma) = \partial\mathcal{W}_R\)（对应本目录 `exam.md` Q1 与 `MS2/exam.md` Q1 的汇合）。
 
 **2. 力对偶：\(\ker J^T\)。**
 
-静力映射 \(\tau=J^TF\) 中 \(\operatorname{rank}J^T=\operatorname{rank}J\)。奇异位形下，落在 \(\ker J^T\) 的力方向不需要任何关节力矩即可抵抗——这就是全伸直时径向"无限硬"的线性代数解释（对应 O5 与 exam Q6 第 4 问），也是 Module 2 力椭圆的入口。
+静力映射 \(\tau=J^TF\) 中 \(\operatorname{rank}J^T=\operatorname{rank}J\)。奇异位形下，落在 \(\ker J^T\) 的力方向不需要任何关节力矩即可由连杆骨架几何硬抗——这就是全伸直时径向“无限硬”的线性代数解释，也是 [`../MS2/README.md`](../MS2/README.md) 速度椭圆与力椭圆正交反转对偶的入口。
 
 **3. 有效秩：从整数到连续度量。**
 
-\(\operatorname{rank}\) 是整数且对扰动不连续，工程上用奇异值刻画"离掉秩还有多远"：\(\sigma_{\min}\)、条件数 \(\sigma_{\max}/\sigma_{\min}\)、manipulability \(w=\prod_i\sigma_i\)。DLS 的逐方向增益
+\(\operatorname{rank}\) 是整数且对微小扰动不连续，工程上用奇异值刻画“离掉秩还有多远”：\(\sigma_{\min}\)、条件数 \(\sigma_{\max}/\sigma_{\min}\)、manipulability \(w=\prod_i\sigma_i\)。DLS 的逐方向谱滤波增益
 
 \[
 g_i=\frac{\sigma_i}{\sigma_i^2+\lambda^2}
 \]
 
-正是按"有效秩"自动衰减病态方向（对应 O6 与 exam Q7，Module 2 将全面展开）。
+正是按“有效秩”自动衰减病态方向（[`../MS3/README.md`](../MS3/README.md) 将全面展开）。
 
 ---
 

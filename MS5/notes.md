@@ -195,6 +195,7 @@ $$\tau_{\text{comp}}(v) = \alpha \hat\tau_c \tanh\!\left(\frac{v}{v_\varepsilon}
 
 ```xml
 <mujoco model="dm_j4310_pendulum">
+  <compiler angle="radian" coordinate="local"/>
   <option timestep="0.001" integrator="implicitfast" gravity="0 -9.81 0"/>
   <worldbody>
     <body name="link1" pos="0 0 0">

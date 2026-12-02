@@ -65,7 +65,9 @@ flowchart LR
 
 ### `MS1`–`MS10` 子目录四件套快速导航表
 
-| 里程碑 | 学时 | 主题定位 | 达成效果与教学大纲 | 参考知识点讲义 | 100分制考题（不含答案） | 验算参考答案与评分要点 |
+> **学时口径说明**：下表每级 `4–6h`（十级合计 `50h`）为**核心理论研习 + 代码实现 + 物理实验时间**；每级配套的 100 分制闭卷考卷 `exam.md` 建议在完成构建后**独立预留 75–90 分钟**自测通关（亦可拆入各子目标随堂演练）。
+
+| 里程碑 | 核心学时 | 主题定位 | 达成效果与教学大纲 | 参考知识点讲义 | 100分制考题（不含答案） | 验算参考答案与评分要点 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: |
 | **`MS1`** | `4h` | C-Space 流形、2R 双法 FK/IK 与 MuJoCo 首帧对账 | [MS1/README.md](MS1/README.md) | [MS1/notes.md](MS1/notes.md) · [faq.md](MS1/faq.md) | [MS1/exam.md](MS1/exam.md) | [MS1/sol.md](MS1/sol.md) |
 | **`MS2`** | `4h` | Jacobian 谱分解、虚功静力学与速度/力椭圆对偶 | [MS2/README.md](MS2/README.md) | [MS2/notes.md](MS2/notes.md) | [MS2/exam.md](MS2/exam.md) | [MS2/sol.md](MS2/sol.md) |
@@ -83,16 +85,16 @@ flowchart LR
 ### 第一幕：平面几何与奇异性直觉（`MS1`–`MS3`）
 
 #### `MS1`：C-Space 流形、2R 双法正运动学、闭式双分支 IK 与 MuJoCo 首帧同屏（~4h）
-- **最终达成的效果**：在 `clarkmac-mini` 上用 `uv` 跑起原生 60 FPS `mujoco.viewer` 交互窗口；几何法 `fk(q)` 与旋量指数积 `fk_poe(q)` 1,000 组随机采样偏差 `< 1e-12`，闭式双分支 `ik(p)` 回环误差 `< 1e-8 m` 且对内外圆死区与浮点边界突刺零 `NaN` 泄漏，与 MuJoCo `site_xpos` 三方对账 `< 1e-8 m`；同步完成第 1 节 24V 达妙桌面硬件下单。
-- **核心直觉**：分清关节配置空间 $T^2 = S^1 \times S^1$ 与笛卡尔工作空间圆环；用几何法与旋量指数积（POE）推出完全一致的竖直平面 2R 正运动学：
+- **最终达成的效果**：在 `clarkmac-mini` 上用 `uv` 跑起原生 60 FPS `mujoco.viewer` 交互窗口；几何法 `fk(q)` 与旋量指数积 `fk_poe(q)` 1,000 组随机采样偏差 `< 1e-12`，半角消相消闭式双分支 `ik(p)` 在全可达集（含等长近原点微扰）回环误差 `< 1e-8 m` 且零 `NaN` 泄漏，与 MuJoCo 三维 `data.site("ee").xpos` 全分量对账误差 `< 1e-8 m`；同步完成第 1 节 24V 达妙桌面硬件下单。
+- **核心直觉**：分清无界圆环面 $T^2 = S^1 \times S^1$ 与带硬限位闭区间的路径差异及笛卡尔工作空间圆环；用几何法与旋量指数积（POE）推出完全一致的竖直平面 2R 正运动学：
   $$
   p(q) = \begin{bmatrix} l_1\cos q_1 + l_2\cos(q_1+q_2) \\ l_1\sin q_1 + l_2\sin(q_1+q_2) \end{bmatrix}
   $$
-  并用 `atan2` 严格管理 `elbow-up / elbow-down` 两个分支与不可达域判据（拒绝 `acos(>1)` 静默吐 `NaN`）。
+  并用半角因式分解与 `atan2` 严格管理 `elbow-up / elbow-down` 两个分支、近原点精度与不可达域判据。
 - **教学大纲与配套材料**：详见 [`MS1/README.md`](MS1/README.md)（`O1–O4` 阅读指南，精读本地 [`books/Modern Robotics.pdf`](books/Modern%20Robotics.pdf) Ch.2 §2.1–2.3、Ch.3 §3.1–3.3、Ch.4 §4.1 及 [`Craig`](books/Introduction%20to%20Robotics%20Mechanics%20and%20Control.pdf) Ch.4）、知识点讲义 [`MS1/notes.md`](MS1/notes.md)、费曼深挖 [`MS1/faq.md`](MS1/faq.md)。
-- **动手构建**：用 `uv init` 建仓，实现 `Planar2R.fk / fk_poe / ik`，写一份 25 行的 `arm2r.xml`（MJCF），在 Mac mini 原生弹出 `python -m mujoco.viewer` 窗口，先以 $q=(\pi/2, -\pi/2)$ 校准 `(0.15, 0.20, 0) m`，再验证随机位形误差 `< 1e-8`。
+- **动手构建**：用 `uv init` 建仓，实现 `Planar2R.fk / fk_poe / ik`，写一份显式声明 `<compiler angle="radian"/>` 的 `arm2r.xml`（MJCF），在 Mac mini 原生弹出 `python -m mujoco.viewer` 窗口，先以折角基准态 $q=(\pi/2, -\pi/2)$ 校准 `(0.15, 0.20, 0.0) m`，再验证随机位形与 `data.site("ee").xpos` 三维误差 `< 1e-8`。
 - **配套考题与答案**：独立闭卷完成 [`MS1/exam.md`](MS1/exam.md)（8 题共 100 分），完成后对照 [`MS1/sol.md`](MS1/sol.md)。
-- **Predict-Then-Poke 实验**：令 $l_1 = 0.20\text{ m}, l_2 = 0.15\text{ m}$，先手算工作空间内圆半径 $|l_1-l_2|$、外圆半径 $l_1+l_2$ 及死区点 $(0.02, 0.01)$ 的最近剩余距离 `0.02764 m`，再测试浮点微扰与 MJCF 关节轴反号效应。
+- **Predict-Then-Poke 实验**：令 $l_1 = 0.20\text{ m}, l_2 = 0.15\text{ m}$，先手算预测工作空间内外半径及死区点 $(0.02, 0.01)$ 的最近剩余距离并在 Viewer 中折叠核验，再测试浮点边界/近原点相消与 MJCF 关节轴反号效应。
 
 #### `MS2`：Jacobian 谱结构、奇异退化与「速度椭圆 ↔ 力椭圆」对偶（~4h）
 - **最终达成的效果**：解析雅可比、中心有限差分与 MuJoCo `mj_jacSite` 三方对账误差 `< 1e-8`；一键画出任意位形下正交反转的**速度可操作度椭圆、末端出力椭圆与 14-bit 编码器量化误差椭圆**，并在 MuJoCo 中亲手体验近伸直态径向骨力硬抗 vs 切向力矩百倍放大的物理反差。

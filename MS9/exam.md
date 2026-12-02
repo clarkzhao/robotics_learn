@@ -183,7 +183,7 @@ def step_osc_buggy(model, data, site_id, f_cmd, m_cmd):
 
 **出题意图**
 
-全部来自真实 `MuJoCo` 新手踩坑率最高的三处代码现场：稀疏压缩质量矩阵 `qM`、平移/旋转雅可比堆叠错位、以及把方程左端偏置力 `-data.qfrc_bias` 当重力补偿导致双倍重力加速砸台。
+考察在不运行仿真器的静态代码走查（Code Review）中，对照 `MuJoCo` C/Python 动力学数据结构与旋量顺序规范独立定位底层接口误用，并定量预测首帧物理异常行为的能力。
 
 ---
 

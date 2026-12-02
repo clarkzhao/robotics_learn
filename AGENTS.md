@@ -8,7 +8,7 @@
 
 > *"Study hard what interests you the most in the most undisciplined, irreverent and original manner possible."* — Richard Feynman
 
-- **拒绝凑工时与慢反馈流水线**：全线拆解为 **10 个 4～6 小时独立闭环的小 Milestone（`MS1`–`MS10`，合计约 `50h`）**，每个里程碑都以一个可见、可玩、可定量证伪的**最终达成效果（Completion Outcome）**收口。
+- **拒绝凑工时与慢反馈流水线**：全线拆解为 **10 个 4～6 小时独立闭环的小 Milestone（`MS1`–`MS10`，核心研习+构建合计 `50h`；每级 75–90 分钟闭卷考另计）**，每个里程碑都以一个可见、可玩、可定量证伪的**最终达成效果（Completion Outcome）**收口。
 - **Day-1 虚实双线并进**：从 `MS1` 当天起就在 `clarkmac-mini` 上原生跑通 `MuJoCo` 交互仿真，并同步下单 **24V 达妙 `DM-J4310-2EC × 2` 准直驱力控实验台**（`MS4–MS5` 单关节测试台 → `MS6–MS7` 竖直 `2R` 力控真机 → `MS10` 真机拖动示教与策略回灌 → 后续 100% 零损耗拆入 7 轴 `OpenArm` 或开源 Final Project 力控臂）。
 - **三角反馈闭环（保留硬核做题！）**：每个 `MSk/` 子目录统一通过三件事验收：
   1. **Code + Golden 交叉验证**：与 `Pinocchio` / `ModernRobotics` / `MuJoCo` 数值对账误差 `< 1e-6`（运动学 `< 1e-8`），`pytest` 全绿；
@@ -85,13 +85,15 @@ robotics_learn/
 
 ## 6. 关键质量红线与数学/格式约定（改动必查）
 
-1. **数学与物理坐标系一致性**：
-   - 平面机械臂（`MS1–MS7`）默认工作在**竖直 $xy$ 平面**（$+x$ 水平向右，$+y$ 竖直向上，重力沿 $-y$，转轴沿 $+z$，$q_1=0$ 为水平伸直）；
+1. **数学、流形限位与物理仿真一致性**：
+   - 平面机械臂（`MS1–MS7`）默认工作在**竖直 $xy$ 平面**（$+x$ 水平向右，$+y$ 竖直向上，重力沿 $-y$，转轴沿 $+z$，$q_1=0$ 为水平伸直）；涉及控制极性分析时严格区分编码器方向、输出力矩方向与零位偏置（注意水平零位下 $\cos(-q)=\cos q$ 为偶函数）；
+   - **角度回绕 vs 有限机械行程**：`wrap_to_pi` 仅用于无界连续圆流形 $S^1$ 或 IK 主值规范化；凡带硬限位柱/线束约束的有限行程关节 $[q_{\min}, q_{\max}] \subsetneq (-\pi, \pi]$，位置控制误差必须取区间差 $e = q_d - q$，严禁跨禁区回绕冲撞硬限位；
+   - **MuJoCo MJCF 建模与读取规范**：MJCF XML 解析默认 `angle="degree"`（编译后运行时数组为弧度），手写 XML 首行必须显式写 `<compiler angle="radian"/>`；所有含 `<joint>` 的活动刚体必须配带正质量/惯量的 `<geom>` 或 `<inertial>`（满足 `> mjMINVAL` 编译要求，即便仅调 `mj_kinematics`）；读取 site 坐标统一用命名访问器 `data.site("ee").xpos` 与三维向量比对（严禁误写 `data.site_xpos[:2]` 切错 site 索引维）；
    - 三维机械臂（`MS8–MS9`）严格区分 Space Frame $\{s\}$、Body Frame $\{b\}$ 与末端世界对齐系 `{a}`（`LOCAL_WORLD_ALIGNED`），并在所有跨库接口处显式标注 **MR 旋量顺序 $[\omega;\ v]$ vs `Pinocchio`/`MuJoCo` 顺序 $[v;\ \omega]$**；
    - 达妙底层执行操作空间控制（OSC）时，必须将电机硬件 MIT 位置刚度设为 `kp_mit = 0`（防止关节刚度与笛卡尔刚度双重叠加锁死）。
-2. **考卷与题解铁律**：
-   - `MSk/exam.md` 只准出现题目背景、公式与 `**出题意图**`，**严禁泄漏任何答案数值或提示**；
-   - 每套 `exam.md` 总分及 `sol.md` 各题 `**评分要点**` 小分之和必须严格等于 **`100 分`**；任何数值计算题修改参数后，**必须先运行独立 Python 脚本验算通过**再落盘。
+2. **考卷、预测实验与题解防剧透铁律**：
+   - `MSk/exam.md` 只准出现题目背景、可运行模型/代码与 `**出题意图**`，**严禁泄漏任何答案数值、待证公式或排错题的具体 Bug 位置**；`README.md` 的 `Predict-Then-Poke` 在 `Predict` 步只留预测槽位，严禁同段直接给出待测数值；
+   - 每套 `exam.md` 总分及 `sol.md` 各题 `**评分要点**` 小分之和必须严格等于 **`100 分`**；任何数值计算题或仿真代码片段修改后，**必须先运行独立 Python / MuJoCo 脚本实测验算通过**再落盘。
 3. **真机安全门禁不妥协**：
    - 凡编写 `MS4–MS7` 及 `MS10` 真机电机控制脚本，代码中**必须强制包含**：① 软件力矩饱和钳位 `clip(tau, -tau_max, tau_max)`；② 单步目标跳变/最大角速度看门狗（超限立即发失能或切纯阻尼）；③ `100 ms` 上层心跳超时保护；
    - 首次上电前必须逐项核验 [`milestones_plan.md`](milestones_plan.md) §3 的 **10 步安全首电规程**（拆连杆光轴测极性、`OCP = 0.50 A`、Brake Chopper 在位）。

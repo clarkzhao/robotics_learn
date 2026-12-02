@@ -6,18 +6,16 @@
 
 ## 1. 配置空间（C-Space）流形拓扑 vs 工作空间（Workspace）
 
-### 1.1 二维环面 $T^2$ 与角度回绕（Angle Wrapping）陷阱
-对于无机械限位的平面双旋转关节（`2R`）串联臂，每个旋转关节的物理位形由单位圆流形 $S^1 \cong \mathbb{R} / 2\pi\mathbb{Z}$ 上的点唯一确定。整机的**配置空间（Configuration Space, C-Space）** 是两个圆的笛卡尔积，即**二维环面（2-Torus）**：
-$$
-\mathcal{Q} = S^1 \times S^1 = T^2 \not\cong \mathbb{R}^2
-$$
-- **为什么绝不能把 $T^2$ 当成欧氏空间 $\mathbb{R}^2$？**
-  在你的 PID / MPC 控制经验中，欧氏状态向量直接做线性减法 $e = x_d - x$。但在 $S^1$ 上，$q = \pi - 0.01\text{ rad}$ 与 $q_d = -\pi + 0.01\text{ rad}$ 在物理圆周上的最短测地距离仅为 $+0.02\text{ rad}$；若直接算 $q_d - q = -2\pi + 0.02 \approx -6.26\text{ rad}$，位置控制器会产生巨大的反向力矩阶跃，驱使电机反向狂甩整整一圈撞毁限位柱或扯断线束！
-- **$S^1$ 测地误差标准写法**：所有关节角残差（除非明确跟踪多圈展开角 `multi-turn unwrapped angle`）必须映射回主值区间 $(-\pi, \pi]$：
-  $$
-  e_q = \operatorname{wrap\_to\_pi}(q_d - q) = \operatorname{atan2}\!\big(\sin(q_d - q),\ \cos(q_d - q)\big)
-  $$
-- **有机械限位时**：若物理橡胶限位柱限制 $q_i \in [q_{i,\min}, q_{i,\max}] \subset (-\pi, \pi)$，有效自由配置空间 $\mathcal{Q}_{\text{free}}$ 退化为 $T^2$ 上的紧致带边子流形（拓扑等价于闭矩形 $[q_{1,\min}, q_{1,\max}] \times [q_{2,\min}, q_{2,\max}]$）。
+### 1.1 二维环面 $T^2$ vs 有限行程闭区间：角度回绕（Angle Wrapping）的适用边界
+1. **无滑环限制的连续旋转关节（配置流形 $S^1 \times S^1 = T^2 \not\cong \mathbb{R}^2$）**：
+   对于无机械硬限位与线束缠绕限制的理想旋转关节，物理位形由单位圆流形 $S^1 \cong \mathbb{R} / 2\pi\mathbb{Z}$ 唯一确定。在 $S^1$ 上，$q = \pi - 0.01\text{ rad}$ 与 $q_d = -\pi + 0.01\text{ rad}$ 在物理圆周上的最短测地弧仅为 $+0.02\text{ rad}$；若直接按欧氏减法算 $q_d - q = -2\pi + 0.02 \approx -6.26\text{ rad}$，控制器会驱使电机反向空转整整一圈。因此在**无机械限位连续旋转关节**（或将数学逆运动学公式输出规范化到主值区间 $(-\pi, \pi]$ 时），使用 $S^1$ 测地包裹：
+   $$
+   \operatorname{wrap\_to\_pi}(\Delta\theta) = \operatorname{atan2}\!\big(\sin\Delta\theta,\ \cos\Delta\theta\big) \in (-\pi, \pi]
+   $$
+2. **带机械硬限位或线束约束的有限行程关节（配置空间退化为可缩闭区间，严禁盲用 `wrap_to_pi`！）**：
+   真实机械臂（如桌面 `DM-J4310` 台架在 `MS04` 第 7 步安装的 $\pm 150^\circ$ 橡胶硬限位柱，防止扯断 `XT30(2+2)` 电源/CAN 线束）限制 $q_i \in [q_{i,\min}, q_{i,\max}] \subsetneq (-\pi, \pi]$。此时圆周在禁区 $(\pm 150^\circ, \pm 180^\circ]$ 被物理切断，自由配置空间 $\mathcal{Q}_{\text{free}} = [q_{1,\min}, q_{1,\max}] \times [q_{2,\min}, q_{2,\max}]$ 拓扑上同胚于**紧致欧氏矩形**而非环面 $T^2$！
+   - **致命反例**：设有效行程为 $[-150^\circ, +150^\circ]$，当前角 $q = +145^\circ$，目标角 $q_d = -145^\circ$。若控制环盲目调用 `wrap_to_pi(q_d - q)`，会算得最短圆弧 $+70^\circ > 0$，指挥电机向 $+180^\circ$ 方向猛冲并**一头撞死在 $+150^\circ$ 硬限位柱上**！
+   - **工程正确契约**：① IK 输出先用 `wrap_to_pi` 规范化并筛选落在 $[q_{i,\min}, q_{i,\max}]$ 内的合法解；② 在有限行程关节的位置控制/轨迹插值中，对已处于 $[q_{i,\min}, q_{i,\max}]$ 内的 $(q, q_d)$ **必须直接采用区间差 $e_q = q_d - q$（上例为 $-290^\circ$，沿安全侧绕经 $0^\circ$）**，绝不能跨越物理禁区回绕！
 
 ### 1.2 Grübler 自由度公式与两类工作空间
 - **平面/空间机构 Grübler 公式**：设共有 $N$ 个刚体构件（**含固定基座 Ground**）、$J$ 个运动副，第 $i$ 个运动副提供自由度 $f_i$，刚体环境自由度为 $m$（平面机构 $m = 3$，三维空间机构 $m = 6$），当约束相互独立时机构自由度为：
@@ -30,8 +28,8 @@ $$
     $$
     \mathcal{W}_R = \left\{ (x, y) \in \mathbb{R}^2 \;\middle|\; |l_1 - l_2| \le \sqrt{x^2 + y^2} \le l_1 + l_2 \right\}
     $$
-    - 当 $l_1 \neq l_2$ 时，$\mathcal{W}_R$ 为**闭圆环（Annulus）**：外圆边界 $r = l_1 + l_2$ 对应两杆共线全伸直（$q_2 = 0$）；内圆边界 $r = |l_1 - l_2|$ 对应小臂完全回折（$q_2 = \pi$），内部 $r < |l_1 - l_2|$ 为不可达死区空洞。
-    - 当 $l_1 = l_2 = l$ 时，内圆半径坍缩为 $0$，$\mathcal{W}_R$ 为半径 $2l$ 的**实心闭圆盘**；特别地，在圆心原点 $(0,0)$ 处 $q_2 = \pi$ 且 $q_1 \in S^1$ 任意，存在**无穷多组逆运动学解**（一维自运动退化流形）。
+    - 当 $l_1 \neq l_2$ 时，$\mathcal{W}_R$ 为**闭圆环（Annulus）**：外圆边界 $r = l_1 + l_2$ 对应两杆共线全伸直（$q_2 = 0$）；内圆边界 $r = |l_1 - l_2|$ 对应小臂完全回折（$q_2 = \pi$），内部 $r < |l_1 - l_2|$ 为不可达死区空洞。此时雅可比奇异集 $\Sigma = \{q_2 \in \{0, \pi\}\}$ 的像恰好等于拓扑边界 $\partial\mathcal{W}_R$。
+    - 当 $l_1 = l_2 = l$ 时，令 $l_2 \to l_1$ 的内圆半径极限趋于 $0$，原死区空洞闭合，$\mathcal{W}_R$ 成为半径 $2l$ 的**实心闭圆盘**（其唯一拓扑边界为外圆 $r = 2l$，而全折叠奇异位形 $q_2 = \pi$ 的像 $(0,0)$ 落在圆盘**内部**成为内部临界值点，满足更一般的淹没定理逆否包含关系 $\partial\mathcal{W}_R \subseteq f(\Sigma)$）；在圆心原点 $(0,0)$ 处 $q_2 = \pi$ 且 $q_1 \in S^1$ 任意，存在**无穷多组逆运动学解**（一维自运动退化流形）。
   - **灵巧工作空间 $\mathcal{W}_D$**：末端能以**任意平面姿态 $\phi \in S^1$** 到达的位置集合。`2R` 臂只有 2 个自由度，不足以独立控制 $(x, y, \phi) \in SE(2)$ 的 3 个自由度，因此一般点处 $\mathcal{W}_D = \varnothing$（唯一例外：当 $l_1 = l_2$ 时，仅在原点 $(0,0)$ 处通过保持 $q_2 = \pi$ 并旋转 $q_1$ 可遍历全部末端朝向 $\phi = q_1 + \pi$，故 $\mathcal{W}_D = \{(0,0)\}$）。
 
 ---
@@ -137,47 +135,56 @@ $$
 $$
 c_2 \triangleq \cos q_2 = \frac{x^2 + y^2 - l_1^2 - l_2^2}{2 l_1 l_2}
 $$
-当 $|c_2| \le 1$ 时，存在对称双解 $s_2 = \pm\sqrt{1 - c_2^2}$，由双参数反正切确定 $q_2 \in [-\pi, \pi]$：
-$$
-q_2 = \operatorname{atan2}(s_2,\ c_2) = \pm\operatorname{atan2}\!\left(\sqrt{1 - c_2^2},\ c_2\right)
-$$
+手算一般内部点时，可直接由 $s_2 = \pm\sqrt{1 - c_2^2}$ 与 $q_2 = \operatorname{atan2}(s_2, c_2)$ 求出肘角。
+
+> [!WARNING]
+> **IEEE-754 双精度灾难性相消陷阱（等长臂近原点 $r \ll l$ 精度跌穿 `1e-8 m`！）**
+> 取等长连杆 $l_1 = l_2 = 1\text{ m}$ 及合法可达点 $p = (1.25\times 10^{-8},\ 0)\text{ m}$：$r^2 = 1.5625\times 10^{-16}$，小于 `-2.0` 处半个末位步长 $\frac{1}{2}\operatorname{ulp}(2.0) = 2^{-52} \approx 2.22\times 10^{-16}$！朴素公式计算 `r² - l1² - l2²` 时，`1.5625e-16` 被直接吞没舍入为精确 `-2.0`，给出 $c_2 = -1.0 \implies q = (0, \pi) \implies f_{\text{fk}}(q) = (0, 0)$，回代位置误差高达 **$1.25\times 10^{-8}\text{ m} > 10^{-8}\text{ m}$**（由于在 $l_1=l_2, q_2=\pi$ 处 $r = 2l\cos(q_2/2) \approx l(\pi - |q_2|)$ 对肘角变化是一阶线性的，丢失半数有效位直接导致 $O(\sqrt{\epsilon_{\text{mach}}})\,l$ 级位置误差）！
+> **工业级消相消半角写法（Kahan / Heron 因式分解，通杀任意 $l_1, l_2 > 0$）**：
+> 利用 $1 - \cos q_2 = \frac{(l_1+l_2-r)(l_1+l_2+r)}{2l_1 l_2}$ 与 $1 + \cos q_2 = \frac{(r - |l_1-l_2|)(r + |l_1-l_2|)}{2l_1 l_2}$（当 $l_1 = l_2 = l$ 时 $|l_1 - l_2| = 0$，第二项开方精确等于 $r$，自动退化为等腰三角形精确半角公式 $\cos(q_2/2) = \frac{r}{2l}$！）：
+> $$
+> |q_2| = 2\operatorname{atan2}\!\Big(\sqrt{\max\big(0,\ (l_1 + l_2 - r)(l_1 + l_2 + r)\big)},\ \sqrt{\max\big(0,\ (r - |l_1 - l_2|)(r + |l_1 - l_2|)\big)}\Big), \qquad q_2 = \pm |q_2|
+> $$
+> 该式在整个闭圆环/闭圆盘上全程无大数相减，上述 $p = (1.25\times 10^{-8}, 0)$ 的回代误差从 `1.25e-8 m` 直降至 **`1.76e-16 m`**！
+
 接着求肩关节角 $q_1$：将目标向量 $(x, y)^T$ 展开在以大臂方向 $(\cos q_1, \sin q_1)$ 和正交方向 $(-\sin q_1, \cos q_1)$ 构成的旋转系下：
 $$
-\begin{bmatrix} x \\ y \end{bmatrix} = R_z(q_1) \begin{bmatrix} l_1 + l_2 c_2 \\ l_2 s_2 \end{bmatrix}
+\begin{bmatrix} x \\ y \end{bmatrix} = R_z(q_1) \begin{bmatrix} l_1 + l_2 \cos q_2 \\ l_2 \sin q_2 \end{bmatrix}
 $$
-设目标点极角为 $\gamma = \operatorname{atan2}(y, x)$，基座-肘-末端三角形在基座处的内偏角为 $\beta = \operatorname{atan2}(l_2 s_2,\ l_1 + l_2 c_2)$（注意 $l_1 + l_2 c_2$ 在 $l_1 < l_2$ 且钝角折叠时可为负！**绝对禁止写 $\arctan(\frac{l_2 s_2}{l_1 + l_2 c_2})$**，必须用二元 `atan2` 保留分母正负号象限信息！），两边取极角并包裹到 $(-\pi, \pi]$ 即得：
+设目标点极角为 $\gamma = \operatorname{atan2}(y, x)$，基座-肘-末端三角形在基座处的内偏角为 $\beta = \operatorname{atan2}(l_2 \sin q_2,\ l_1 + l_2 \cos q_2)$（注意 $l_1 + l_2 \cos q_2$ 在 $l_1 < l_2$ 且钝角折叠时可为负，**绝对禁止写 $\arctan(\frac{l_2 \sin q_2}{l_1 + l_2 \cos q_2})$**，必须用二元 `atan2` 保留分母符号！），两边取极角并规范化到主值区间 $(-\pi, \pi]$ 即得：
 $$
 q_1 = \operatorname{wrap\_to\_pi}\!\Big(\operatorname{atan2}(y, x) - \operatorname{atan2}(l_2 \sin q_2,\ l_1 + l_2 \cos q_2)\Big)
 $$
+*(注：若机构带有限机械行程 $[q_{i,\min}, q_{i,\max}]$，求得 $(q_1, q_2)$ 后还须过滤超限分支。)*
 
 ### 4.2 `elbow-down` 与 `elbow-up` 分支约定
 在竖直 $xy$ 右手系（$+x$ 向右，$+y$ 向上）中，沿基座指向目标点 $p$ 的有向直线观察：
-- **`branch="down"`（约定对应 $q_2 \ge 0$，$s_2 = +\sqrt{1 - c_2^2}$）**：当目标在第一象限（如 $p=(1,1)$）时，大臂偏向目标连线下方/右侧，小臂逆时针向上折回（例如 $l_1=l_2=1, p=(1,1) \implies q = (0, +\pi/2)$，肘点在 $(1, 0)$，位于连线下方）。
-- **`branch="up"`（约定对应 $q_2 \le 0$，$s_2 = -\sqrt{1 - c_2^2}$）**：大臂偏向目标连线上方/左侧，小臂顺时针向下折回（同例 $q = (+\pi/2, -\pi/2)$，肘点在 $(0, 1)$，位于连线上方）。
-> **注意**：文献中当基座悬吊安装或目标位于负半平面（$x < 0$）时，“视觉上下”会随象限翻转，因此**工程代码与接口文档必须以代数不变量 $\sin q_2 \ge 0$ vs $\sin q_2 \le 0$ 作为分支唯一判据**。在连续轨迹跟踪中，若从 $q_2 > 0$ 跳变到 $q_2 < 0$ 必须跨越奇异流形 $q_2 = 0$ 或 $\pm\pi$，非奇异内部严禁切分支！
+- **`branch="down"`（约定对应 $q_2 \ge 0$，$\sin q_2 \ge 0$）**：当目标在第一象限（如 $p=(1,1)$）时，大臂偏向目标连线下方/右侧，小臂逆时针向上折回（例如 $l_1=l_2=1, p=(1,1) \implies q = (0, +\pi/2)$，肘点在 $(1, 0)$，位于连线下方）。
+- **`branch="up"`（约定对应 $q_2 \le 0$，$\sin q_2 \le 0$）**：大臂偏向目标连线上方/左侧，小臂顺时针向下折回（同例 $q = (+\pi/2, -\pi/2)$，肘点在 $(0, 1)$；对 $l_1=0.20, l_2=0.15, p=(0.15, 0.20)$ 则还原基准折角态 $q = (+\pi/2, -\pi/2)$）。
+> **注意**：文献中当基座悬吊安装或目标位于负半平面（$x < 0$）时，“视觉上下”会随象限翻转，因此**工程代码与接口文档必须以代数不变量 $q_2 \ge 0$（$\sin q_2 \ge 0$）vs $q_2 \le 0$（$\sin q_2 \le 0$）作为分支唯一判据**。在连续轨迹跟踪中，若从 $q_2 > 0$ 跳变到 $q_2 < 0$ 必须跨越奇异流形 $q_2 = 0$ 或 $\pm\pi$，非奇异内部严禁切分支！
 
 ### 4.3 三级定义域边界与退化点防御契约
 
 ```mermaid
 flowchart TD
-    In["输入 p = (x, y), tol = 1e-12"] --> R2["计算 r² = x² + y², c2 = (r² - l1² - l2²) / (2·l1·l2)"]
-    R2 --> Origin{"r < 1e-12 且 |l1 - l2| < 1e-12 ?"}
-    Origin -->|"是 (等长折叠回原点)"| InfSol["无穷多解退化: 固定 q1 = q1_ref (默认 0), q2 = π"]
-    Origin -->|"否"| OutCheck{"|c2| > 1 + tol ?"}
+    In["输入 p = (x, y), r = hypot(x, y), tol = 1e-12"] --> RBounds["R_max = l1 + l2, R_min = abs(l1 - l2)"]
+    RBounds --> Origin{"r == 0 且 R_min <= tol ?"}
+    Origin -->|"是 (等长精确折叠回原点)"| InfSol["无穷多解退化: 固定 q1 = q1_ref (默认 0), q2 = ±π"]
+    Origin -->|"否"| OutCheck{"r > R_max + tol 或 r < R_min - tol ?"}
     OutCheck -->|"是 (真越界: 外超界或内空洞)"| Fail["显式返回失败 (None / UnreachableError)，绝不吐 NaN"]
-    OutCheck -->|"否"| Clamp["边界容差钳位: c2_clamped = clip(c2, -1.0, 1.0)"]
-    Clamp --> Solve["s2 = ±sqrt(1 - c2_clamped²), 双 atan2 求 (q1, q2)"]
+    OutCheck -->|"否"| HalfAngle["窄容差钳位: u² = max(0, R_max² - r²), v² = max(0, r² - R_min²)"]
+    HalfAngle --> Solve["半角消相消求 q2 = ±2·atan2(u, v)，再由双 atan2 求 q1"]
 ```
 
-- **为什么要区分 `|c2| > 1 + tol` 与 `1 < |c2| <= 1 + tol`？**
-  当测试或轨迹恰好落在外圆边界 $p = ((l_1+l_2)\cos\theta, (l_1+l_2)\sin\theta)$ 时，IEEE-754 浮点平方和完全可能算出 $c_2 = 1 + 2.2\times 10^{-16}$。无容差钳位会导致合法边界点崩溃；而无上限盲目做 `np.clip(c2, -1, 1)` 又会把距离机械臂 10 米远的非法目标静默吸附到边界上掩盖上层规划 bug！**带窄容差带（$\epsilon_{\text{tol}} \approx 10^{-12}$）的钳位 + 超带显式失败**是工业级运动学求解器的唯一正确写法（若确实需要边界投影，单独暴露 `ik_project_to_workspace(p)` 接口）。
+- **为什么要区分真越界拒绝与窄容差带（$\epsilon_{\text{tol}} \approx 10^{-12}$）钳位？**
+  当测试或轨迹恰好落在外圆边界 $p = ((l_1+l_2)\cos\theta, (l_1+l_2)\sin\theta)$ 时，IEEE-754 浮点运算完全可能算出 $r = (l_1+l_2) + 2\times 10^{-16}$（或余弦定理 $c_2 = 1 + 2.2\times 10^{-16}$）。无容差钳位会导致合法边界点崩溃；而无上限盲目做 `clip` 又会把距离机械臂 10 米远的非法目标静默吸附到边界上掩盖上层规划 bug！**窄容差带钳位 + 超带显式失败**是工业级运动学求解器的唯一正确写法（若确实需要边界投影，单独暴露 `ik_project_to_workspace(p)` 接口）。
 
 ---
 
 ## 5. MuJoCo MJCF 坐标架约定与最小黄金模板
 
 ### 5.1 对齐解析公式的 25 行标准 `arm2r.xml`
-为了使 MuJoCo 三维世界系与我们的二维竖直平面 $(x, y)$ 做到**零坐标重排、零符号翻转**，直接在 `<option>` 中设重力沿 $-y$，连杆沿局部 $+x$ 延伸，铰链轴沿 $+z$：
+为了使 MuJoCo 三维世界系与我们的二维竖直平面 $(x, y)$ 做到**零坐标重排、零符号翻转**，首行显式声明 `<compiler angle="radian" coordinate="local"/>`，在 `<option>` 中设重力沿 $-y$，连杆沿局部 $+x$ 延伸并通过 `<geom ... mass="..."/>` 赋予正质量，铰链轴沿 $+z$：
 
 ```xml
 <mujoco model="planar_2r_vertical">
@@ -202,11 +209,11 @@ flowchart TD
 </mujoco>
 ```
 
-对账代码仅需 5 行（**切记写入 `data.qpos` 后必须调用 `mujoco.mj_kinematics(model, data)` 或 `mj_forward` 刷新正向运动学缓存！**）：
+三维全分量对账代码仅需 5 行（**切记：① 写入 `data.qpos` 后必须调用 `mujoco.mj_kinematics(model, data)` 刷新缓存；② 必须用命名访问器 `data.site("ee").xpos` 取三维坐标并与 `[x, y, 0.0]` 比对，切勿误写 `data.site_xpos[:2]`——后者切的是前两个 site 而非前两个坐标分量！**）：
 ```python
 data.qpos[:] = [q1, q2]
 mujoco.mj_kinematics(model, data)
-p_mj = data.site("ee").xpos[:2].copy()  # 与 Planar2R(0.20, 0.15).fk([q1, q2]) 误差 < 1e-15!
+p_mj_3d = data.site("ee").xpos.copy()  # shape (3,); 与 [*arm.fk([q1, q2]), 0.0] 误差 < 1e-15!
 ```
 
 ### 5.2 两大 MJCF / URDF 致命坐标陷阱剖析
@@ -226,9 +233,11 @@ p_mj = data.site("ee").xpos[:2].copy()  # 与 Planar2R(0.20, 0.15).fk([q1, q2]) 
 | 编号 | 高频坑点 | 外在报错或物理灾难现象 | 数学/底层根因 | 标准工程解法 |
 | :---: | :--- | :--- | :--- | :--- |
 | **P1** | 用 `atan(y/x)` 或 `acos` 求方位角 $q_1$ | 左半平面（$x < 0$）逆解全部跳变 $180^\circ$，或除零崩溃 | $\arctan$ 值域仅 $(-\pi/2, \pi/2)$，丢失分子分母独立符号 | 全程强制使用 `math.atan2(y, x)` / `np.arctan2(y, x)` |
-| **P2** | 裸调 `acos(c2)` 不设边界容差带 | 目标点刚好落在外圆 $r = l_1 + l_2$ 上时偶发吐 `NaN` | 双精度浮点算得 `c2 = 1.0000000000000002 > 1` | $|c_2| > 1 + 10^{-12}$ 显式报错；$1 < |c_2| \le 1 + 10^{-12}$ 钳位至 $\pm 1$ |
+| **P2** | 裸调 `acos(c2)` 不设边界容差带 | 目标点刚好落在外圆 $r = l_1 + l_2$ 上时偶发吐 `NaN` | 双精度浮点算得 `c2 = 1.0000000000000002 > 1` | 超出 $[R_{\min}-10^{-12}, R_{\max}+10^{-12}]$ 显式报错；带内微扰钳位至 $0$ |
 | **P3** | 无条件 `clip(c2, -1, 1)` 吞掉越界异常 | 视觉给错单位（毫米当米传进 `(200, 150)`）机械臂毫无告警直接伸直猛冲 | 静默投影篡改了调用方语义，掩盖坐标系/量纲 bug | 默认 `ik()` 严格失败；需要投影时显式调 `ik_projected()` |
-| **P4** | $l_1 = l_2$ 时输入原点 $(0, 0)$ | `atan2(0, 0)` 与 `l1 + l2*cos(pi) = 0` 触发零除或角度乱跳 | 原点处 $q_2 = \pi$，$q_1$ 退化为一维无穷多解流形 | 前置检测 `r < 1e-12 and abs(l1 - l2) < 1e-12`，固定 $q_1 = q_{\text{ref}}$ |
-| **P5** | MJCF 忘设 `angle="radian"` | 给 `pos` 或关节限位 `range="-3.14 3.14"` 发现只能动 $\pm 3.14^\circ$！ | **早期版本 MuJoCo 默认 `angle="degree"`**（MuJoCo 3.x 默认弧度但旧模板常混用） | 所有 MJCF 首行显式写死 `<compiler angle="radian"/>` |
-| **P6** | 改了 `data.qpos` 直接读 `site_xpos` | 读出的永远是上一帧坐标或全零 `(0, 0, 0)` | MuJoCo 数据采用惰性派生缓存，改状态不自动触发正向几何刷算 | 每次写 `data.qpos` 后必须立即调用 `mujoco.mj_kinematics(model, data)` |
+| **P4** | $l_1 = l_2$ 时近原点用余弦定理或漏判精确原点 | $p=(1.25\times 10^{-8},0)$ 回代误差超 `1e-8 m`；$p=(0,0)$ 触发 `atan2(0,0)` | $r^2 - 2l^2$ 发生灾难性有效数字抵消舍入为 `-2.0`；原点处 $q_1$ 无穷多解 | 精确 $r=0$ 特判返回 $(q_{\text{ref}}, \pm\pi)$；其余统一用半角因式分解公式 |
+| **P5** | MJCF 忘设 `<compiler angle="radian"/>` | 写 `range="-3.14 3.14"` 结果关节只能动 $\pm 3.14^\circ$！ | **MuJoCo 各版本（含 3.x/4.x）XML 解析默认均为 `angle="degree"`**，仅编译后运行时 `MjModel/MjData` 数组统一存弧度 | 所有手写 MJCF 首行显式写死 `<compiler angle="radian"/>` |
+| **P6** | 改了 `data.qpos` 直接读 `site_xpos` 或切片写成 `data.site_xpos[:2]` | 读出旧坐标/全零，或单 site 模型切出形状 `(1, 3)` 无法与二维向量相减 | 惰性缓存需显式刷算；`data.site_xpos` 形状为 `(nsite, 3)`，第 0 维是 site 索引 | 先调 `mujoco.mj_kinematics(model, data)`，再用 `data.site("ee").xpos` 与 `[x, y, 0.0]` 三维比对 |
 | **P7** | POE 中把 $v_i$ 写成 $+\omega_i \times a_i$ | `fk_poe` 算出的肘部以后连杆平移方向全部反号 | 刚体绕过 $a_i$ 的轴转动，空间原点速度为 $\dot p_0 = \omega_i \times (0 - a_i) = -\omega_i \times a_i$ | 牢记公式 $v_i = -\omega_i \times a_i$，并用零位微转物理直觉口算核验符号 |
+| **P8** | 纯运动学测试 MJCF 漏写刚体质量/惯量 | `from_xml_string` 直接抛 `mass and inertia of moving bodies must be larger than mjMINVAL` | MuJoCo 模型编译器要求所有含 `<joint>` 的活动刚体具备正质量与惯量，未进 `mj_kinematics` 前即拦截 | 即使只测几何 FK，也必须给每个活动 `<body>` 配带质量的 `<geom>` 或 `<inertial>` |
+| **P9** | 对带硬限位关节的位置控制盲调 `wrap_to_pi` | 行程 $[-150^\circ, 150^\circ]$ 内从 $+145^\circ$ 去 $-145^\circ$ 时一头撞死在 $+150^\circ$ 限位柱上 | 物理限位切断了圆周分支割线，自由空间同胚于闭区间而非 $S^1$ | 有限行程关节先校验目标在 $[q_{\min}, q_{\max}]$ 内，再用非回绕区间差 $e = q_d - q$ |
