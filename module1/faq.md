@@ -1,6 +1,6 @@
 # Module 1 FAQ：自由度、变量与独立约束
 
-> 参考：Q1 对应 Lynch & Park, *Modern Robotics*, Chapter 2, §2.1，印刷页 13–15；Q2 扩展参考 MR 官网配套的 [linear algebra refresher appendix](https://hades.mech.northwestern.edu/index.php/Modern_Robotics)（秩-零度定理）。
+> 参考：Q1 对应 Lynch & Park, *Modern Robotics*, Chapter 2, §2.1，印刷页 13–15；Q2 扩展参考 MR 官网配套的 [linear algebra refresher appendix](https://hades.mech.northwestern.edu/index.php/Modern_Robotics)（秩-零度定理）；Q3 对应 *Modern Robotics* Example 2.5 与 Figure 2.6。
 >
 > 本地书籍：[`../books/Modern Robotics.pdf`](../books/Modern%20Robotics.pdf)。
 
@@ -1019,3 +1019,212 @@ g_i=\frac{\sigma_i}{\sigma_i^2+\lambda^2}
 \]
 
 正是按"有效秩"自动衰减病态方向（对应 O6 与 exam Q7，Module 2 将全面展开）。
+
+---
+
+## Q3. MR Example 2.5：重合关节机构的 Grübler DoF 计算
+
+### 问题
+
+*Modern Robotics* Example 2.5 的平面机构在中央大连杆右侧有三个 links
+共用同一个几何转轴。应当如何识别所有 links 与 joints，并用 Grübler 公式
+计算机构自由度？为什么书中两种计数方式都会得到 3 DoF？
+
+### 标注图
+
+![MR Example 2.5 的 link 与 joint 标注](assets/mr-example-2-5-overlapping-joints.png)
+
+图中 \(R\) 表示 revolute joint，\(P\) 表示 prismatic joint。颜色仅用于区分
+不同 links，不表示材料或驱动方式。
+
+### Grübler 公式
+
+平面机构的通用形式为
+
+\[
+M
+=3(N-1-J)+\sum_{i=1}^{J}f_i,
+\]
+
+其中：
+
+- \(N\)：link 总数，**包含 ground**；
+- \(J\)：按二元运动副展开后的 joint 数；
+- \(f_i\)：第 \(i\) 个 joint 允许的相对自由度；
+- 平面 revolute joint 和 prismatic joint 都有 \(f_i=1\)。
+
+等价地，
+
+\[
+M
+=3(N-1)-\sum_{i=1}^{J}(3-f_i).
+\]
+
+这个形式的约束含义更直接：每个活动平面刚体原本有
+\((x,y,\theta)\) 三个自由度，而每个 1-DoF 的 R/P joint 施加两个独立
+标量约束。
+
+### 1. Link 计数
+
+| Link | 对应部件 |
+| --- | --- |
+| \(L_0\) | Ground；图中三个分离的固定支座之间无相对运动，合起来只算一个 link |
+| \(L_1\) | 左下 grounded rocker |
+| \(L_2\) | 左侧斜杆 |
+| \(L_3\) | 中央大椭圆形 link |
+| \(L_4\) | 重合转轴到右上肘部的杆 |
+| \(L_5\) | 右上肘部到右侧 ground 的杆 |
+| \(L_6\) | 重合转轴到滑套的短杆，包含与它刚性连接的 U 形滑套 |
+| \(L_7\) | 穿过滑套、下端与 ground 铰接的长杆 |
+
+因此
+
+\[
+N=8.
+\]
+
+这里最容易漏算的是 \(L_0\)：ground 是否画成连续形状并不重要。只要所有
+固定支座都刚性连接到同一个世界坐标系，它们就是同一个 link。
+
+### 2. Joint 计数
+
+| Joint | 连接关系 | 类型 |
+| --- | --- | --- |
+| \(R_1\) | \(L_0-L_1\) | revolute |
+| \(R_2\) | \(L_1-L_2\) | revolute |
+| \(R_3\) | \(L_2-L_3\) | revolute |
+| \(R_4\) | \(L_3-L_4\) | revolute |
+| \(R_5\) | \(L_3-L_6\) | revolute，与 \(R_4\) 几何重合 |
+| \(R_6\) | \(L_4-L_5\) | revolute |
+| \(R_7\) | \(L_5-L_0\) | revolute |
+| \(P_1\) | \(L_6-L_7\) | prismatic |
+| \(R_8\) | \(L_7-L_0\) | revolute |
+
+所以共有
+
+\[
+J=8R+1P=9,
+\qquad
+\sum_i f_i=9.
+\]
+
+### 3. 为什么共点处是两个 revolute joints？
+
+中央大 link 右侧的同一个几何点连接了
+
+\[
+L_3,\qquad L_4,\qquad L_6.
+\]
+
+Grübler 公式中的一个 joint 是连接两个 links 的**二元运动副**。三个 links
+共用一个销轴属于 ternary joint，必须等效展开为 \(3-1=2\) 个同轴的
+binary revolute joints。图中选取
+
+\[
+R_4:L_3-L_4,
+\qquad
+R_5:L_3-L_6.
+\]
+
+选择哪个 link 作为展开时的中心节点并不唯一，但 joint 数必须是两个。从
+约束角度看，三个 link 上的销轴点必须重合，需要
+
+\[
+2(3-1)=4
+\]
+
+个独立标量约束，恰好等价于两个 revolute joints 各提供两个约束。
+
+如果错误地把这里当成一个 revolute joint，就会漏掉两个约束，并错误得到
+
+\[
+M=3(8-1-8)+8=5.
+\]
+
+### 4. 方法一：把右下 R/P joints 分开计数
+
+此时
+
+\[
+N=8,
+\qquad
+J=9,
+\qquad
+f_i=1\quad(i=1,\ldots,9).
+\]
+
+代入 Grübler 公式：
+
+\[
+\begin{aligned}
+M
+&=3(N-1-J)+\sum_i f_i\\
+&=3(8-1-9)+9(1)\\
+&=-6+9\\
+&=\boxed{3}.
+\end{aligned}
+\]
+
+也可以直接写成
+
+\[
+M=3(8-1)-2(9)=21-18=3.
+\]
+
+### 5. 方法二：把右下 R-P 串联组合视为一个 2-DoF joint
+
+把右下角
+
+\[
+L_6\xleftrightarrow{P_1}L_7
+\xleftrightarrow{R_8}L_0
+\]
+
+整体等效为 \(L_6\) 与 ground 之间的一个 2-DoF revolute-prismatic pair：
+
+- 消去显式的中间 link \(L_7\)，所以 \(N=7\)；
+- \(P_1\) 与 \(R_8\) 合并为一个 \(f=2\) joint；
+- 剩余七个 revolute joints；
+- 总 joint 数为 \(J=7+1=8\)。
+
+因此
+
+\[
+\begin{aligned}
+M
+&=3(7-1-8)+7(1)+1(2)\\
+&=-6+7+2\\
+&=\boxed{3}.
+\end{aligned}
+\]
+
+两种方法只是建模粒度不同，描述的是同一个运动学系统。
+
+### 6. 快速交叉检查
+
+上方 \(L_0\sim L_5\) 构成一个 6-link、6R 闭环，其自由度为
+
+\[
+M_{\text{upper}}
+=3(6-1-6)+6
+=3.
+\]
+
+再加入右下支链 \(L_6,L_7\)：两个活动平面 links 带来 \(+2\times3=+6\)
+个原始自由度，而 \(R_5,P_1,R_8\) 三个 1-DoF joints 一共施加
+\(3\times2=6\) 个约束，因此
+
+\[
+\Delta M_{\text{下支链}}=6-6=0.
+\]
+
+所以整个机构仍为
+
+\[
+\boxed{M=3}.
+\]
+
+> **计数规则总结：**多个 ground symbols 仍是一个 ground link；\(k\) 个
+> links 共用一个销轴时，要按 \(k-1\) 个重合的 binary revolute joints
+> 计数；串联的 joints 也可以消去中间 link 后合并成等效多自由度 joint，
+> 但 \(N\)、\(J\) 和 \(f_i\) 必须同步修改。
