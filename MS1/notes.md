@@ -1,0 +1,234 @@
+# MS01 参考讲义与核心公式速查：C-Space 流形、POE/几何正逆运动学与 MJCF 坐标架
+
+> 配套里程碑主页：[README.md](README.md) ｜ 配套考题：[exam.md](exam.md) ｜ 参考答案：[sol.md](sol.md)
+
+---
+
+## 1. 配置空间（C-Space）流形拓扑 vs 工作空间（Workspace）
+
+### 1.1 二维环面 $T^2$ 与角度回绕（Angle Wrapping）陷阱
+对于无机械限位的平面双旋转关节（`2R`）串联臂，每个旋转关节的物理位形由单位圆流形 $S^1 \cong \mathbb{R} / 2\pi\mathbb{Z}$ 上的点唯一确定。整机的**配置空间（Configuration Space, C-Space）** 是两个圆的笛卡尔积，即**二维环面（2-Torus）**：
+$$
+\mathcal{Q} = S^1 \times S^1 = T^2 \not\cong \mathbb{R}^2
+$$
+- **为什么绝不能把 $T^2$ 当成欧氏空间 $\mathbb{R}^2$？**
+  在你的 PID / MPC 控制经验中，欧氏状态向量直接做线性减法 $e = x_d - x$。但在 $S^1$ 上，$q = \pi - 0.01\text{ rad}$ 与 $q_d = -\pi + 0.01\text{ rad}$ 在物理圆周上的最短测地距离仅为 $+0.02\text{ rad}$；若直接算 $q_d - q = -2\pi + 0.02 \approx -6.26\text{ rad}$，位置控制器会产生巨大的反向力矩阶跃，驱使电机反向狂甩整整一圈撞毁限位柱或扯断线束！
+- **$S^1$ 测地误差标准写法**：所有关节角残差（除非明确跟踪多圈展开角 `multi-turn unwrapped angle`）必须映射回主值区间 $(-\pi, \pi]$：
+  $$
+  e_q = \operatorname{wrap\_to\_pi}(q_d - q) = \operatorname{atan2}\!\big(\sin(q_d - q),\ \cos(q_d - q)\big)
+  $$
+- **有机械限位时**：若物理橡胶限位柱限制 $q_i \in [q_{i,\min}, q_{i,\max}] \subset (-\pi, \pi)$，有效自由配置空间 $\mathcal{Q}_{\text{free}}$ 退化为 $T^2$ 上的紧致带边子流形（拓扑等价于闭矩形 $[q_{1,\min}, q_{1,\max}] \times [q_{2,\min}, q_{2,\max}]$）。
+
+### 1.2 Grübler 自由度公式与两类工作空间
+- **平面/空间机构 Grübler 公式**：设共有 $N$ 个刚体构件（**含固定基座 Ground**）、$J$ 个运动副，第 $i$ 个运动副提供自由度 $f_i$，刚体环境自由度为 $m$（平面机构 $m = 3$，三维空间机构 $m = 6$），当约束相互独立时机构自由度为：
+  $$
+  \text{DoF} = m(N - 1 - J) + \sum_{i=1}^{J} f_i
+  $$
+  平面开链 `2R` 臂：$m = 3,\ N = 3$（基座 + 两连杆）$,\ J = 2,\ f_1 = f_2 = 1 \implies \text{DoF} = 3(3 - 1 - 2) + 2 = 2$。
+- **可达工作空间（Reachable Workspace）vs 灵巧工作空间（Dexterous Workspace）**：
+  - **可达工作空间 $\mathcal{W}_R$**：至少存在一组 $q \in \mathcal{Q}$ 能使末端到达的位置集合。对无关节限位平面 `2R` 臂（连杆长 $l_1, l_2 > 0$）：
+    $$
+    \mathcal{W}_R = \left\{ (x, y) \in \mathbb{R}^2 \;\middle|\; |l_1 - l_2| \le \sqrt{x^2 + y^2} \le l_1 + l_2 \right\}
+    $$
+    - 当 $l_1 \neq l_2$ 时，$\mathcal{W}_R$ 为**闭圆环（Annulus）**：外圆边界 $r = l_1 + l_2$ 对应两杆共线全伸直（$q_2 = 0$）；内圆边界 $r = |l_1 - l_2|$ 对应小臂完全回折（$q_2 = \pi$），内部 $r < |l_1 - l_2|$ 为不可达死区空洞。
+    - 当 $l_1 = l_2 = l$ 时，内圆半径坍缩为 $0$，$\mathcal{W}_R$ 为半径 $2l$ 的**实心闭圆盘**；特别地，在圆心原点 $(0,0)$ 处 $q_2 = \pi$ 且 $q_1 \in S^1$ 任意，存在**无穷多组逆运动学解**（一维自运动退化流形）。
+  - **灵巧工作空间 $\mathcal{W}_D$**：末端能以**任意平面姿态 $\phi \in S^1$** 到达的位置集合。`2R` 臂只有 2 个自由度，不足以独立控制 $(x, y, \phi) \in SE(2)$ 的 3 个自由度，因此一般点处 $\mathcal{W}_D = \varnothing$（唯一例外：当 $l_1 = l_2$ 时，仅在原点 $(0,0)$ 处通过保持 $q_2 = \pi$ 并旋转 $q_1$ 可遍历全部末端朝向 $\phi = q_1 + \pi$，故 $\mathcal{W}_D = \{(0,0)\}$）。
+
+---
+
+## 2. 刚体位姿群：$SO(3)$、$SE(3)$ 与平面嵌入 $SE(2)$
+
+### 2.1 特殊正交群 $SO(3)$ 的充要条件
+三维旋转矩阵构成李群：
+$$
+SO(3) = \left\{ R \in \mathbb{R}^{3\times 3} \;\middle|\; R^T R = I_3,\ \det R = +1 \right\}
+$$
+1. **维数核算**：9 个实数元素减去对称矩阵 $R^T R = I_3$ 给出的 **6 个独立标量约束**（3 个列单位模长约束 + 3 个列两两正交约束），剩余 $9 - 6 = 3$ 个独立自由度。
+2. **为什么正交性 $R^T R = I_3$ 单独不够？** $R^T R = I_3 \implies (\det R)^2 = 1 \implies \det R = \pm 1$，这定义的是包含非正常旋转的**正交群 $O(3)$**。若 $\det R = -1$（如 $B = \operatorname{diag}(1, -1, 1)$），该变换包含奇数次镜像反射，会把右手正交系翻转成左手系，刚体在不被压扁穿越第四维的前提下**物理上绝无可能连续运动到该姿态**（因为单位阵 $\det I_3 = +1$，连续轨迹上行列式不能跨过 $0$ 跳变到 $-1$）。
+3. **群结构封闭性**：
+   - 乘法封闭：$(R_1 R_2)^T (R_1 R_2) = R_2^T (R_1^T R_1) R_2 = I_3$，且 $\det(R_1 R_2) = \det R_1 \det R_2 = (+1)(+1) = +1$；
+   - 求逆即转置：$R^{-1} = R^T \in SO(3)$（零矩阵求逆开销，数值绝对正交稳定）。
+
+### 2.2 特殊欧氏群 $SE(3)$ 与平面特例 $SE(2)$
+刚体空间位姿由旋转 $R \in SO(3)$ 与平移 $p \in \mathbb{R}^3$ 组合成 $4\times 4$ 齐次变换矩阵：
+$$
+T = \begin{bmatrix} R & p \\ 0_{1\times 3} & 1 \end{bmatrix} \in SE(3),
+\qquad
+T^{-1} = \begin{bmatrix} R^T & -R^T p \\ 0_{1\times 3} & 1 \end{bmatrix}
+$$
+> **工程红线**：在高频控制环（`1 kHz`）里求坐标变换逆矩阵，**永远手写分块转置 $R^T$ 与 $-R^T p$**，禁止调用通用 LU 分解 `np.linalg.inv(T)`（既慢一个数量级，又会引入浮点漂移破坏底行 $[0, 0, 0, 1]$ 结构）。
+
+**本项目竖直平面臂全局坐标约定（对齐 `AGENTS.md`）**：
+- 空间固定基座系 $\{s\}$ 原点位于关节 1 转轴中心：**$+x$ 水平向右，$+y$ 竖直向上（重力加速度 $\vec g = [0, -9.81, 0]^T\text{ m/s}^2$），$+z = \hat{x} \times \hat{y}$ 垂直工作平面向外**。
+- 此时平面位姿 $(x, y, \phi) \in SE(2)$ 自然嵌入 $SE(3)$ 为绕 $+z$ 轴的纯平面变换：
+  $$
+  T_{\text{planar}}(x, y, \phi) = \begin{bmatrix} \cos\phi & -\sin\phi & 0 & x \\ \sin\phi & \cos\phi & 0 & y \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \end{bmatrix}
+  $$
+
+---
+
+## 3. 平面 2R 正运动学双法推导与严格等价证明
+
+记 $c_1 = \cos q_1,\ s_1 = \sin q_1,\ c_{12} = \cos(q_1 + q_2),\ s_{12} = \sin(q_1 + q_2)$。零位（$q_1 = q_2 = 0$）定义为两连杆沿 $+x$ 轴水平向右伸直。
+
+### 3.1 法一：平面几何投影法
+连杆 1 肘部位置为 $p_{\text{elbow}} = (l_1 c_1,\ l_1 s_1)^T$；连杆 2 相对水平 $+x$ 轴的绝对倾角为累计角 $\theta_{12} = q_1 + q_2$，矢量叠加立得末端位置与姿态：
+$$
+p(q) = \begin{bmatrix} x(q) \\ y(q) \end{bmatrix} = \begin{bmatrix} l_1\cos q_1 + l_2\cos(q_1 + q_2) \\ l_1\sin q_1 + l_2\sin(q_1 + q_2) \end{bmatrix},
+\qquad
+R(q) = R_z(q_1 + q_2)
+$$
+
+### 3.2 法二：空间旋量指数积（POE in Space Form，MR Ch.4 §4.1）
+对任意 $n$ 自由度串联开链，空间形式指数积公式为：
+$$
+T_{sb}(q) = e^{[S_1]q_1} e^{[S_2]q_2} \cdots e^{[S_n]q_n} M
+$$
+全部参数**仅在零位 $q = 0$ 观察一次即可写出**：
+1. **零位末端位姿 $M \in SE(3)$**：当 $q = (0,0)$ 时，末端系 $\{b\}$ 与基座系 $\{s\}$ 各轴同向，原点位于 $(l_1 + l_2, 0, 0)^T$：
+   $$
+   M = \begin{bmatrix} I_3 & \begin{bmatrix} l_1 + l_2 \\ 0 \\ 0 \end{bmatrix} \\ 0_{1\times 3} & 1 \end{bmatrix}
+   $$
+2. **零位空间螺旋轴 $S_i = (\omega_i, v_i) \in \mathbb{R}^6$**：对纯旋转关节（螺距 $h = 0$），$\omega_i \in \mathbb{R}^3$ 为零位时关节转轴在 $\{s\}$ 下的单位方向向量，$a_i \in \mathbb{R}^3$ 为该转轴上任意一点在 $\{s\}$ 下的坐标，线速度分量由刚体绕轴转动在原点诱发的线速度给出：
+   $$
+   v_i = -\omega_i \times a_i = a_i \times \omega_i
+   $$
+   - **关节 1**：$\omega_1 = (0, 0, 1)^T$，轴过原点 $a_1 = (0, 0, 0)^T \implies v_1 = (0, 0, 0)^T$，故 $S_1 = (0, 0, 1,\ 0, 0, 0)^T$。
+   - **关节 2**：$\omega_2 = (0, 0, 1)^T$，零位轴过肘部 $a_2 = (l_1, 0, 0)^T \implies v_2 = -(0,0,1)^T \times (l_1,0,0)^T = -(0, l_1, 0)^T = (0, -l_1, 0)^T$，故 $S_2 = (0, 0, 1,\ 0, -l_1, 0)^T$。
+   > **物理直觉检验 $v_2$ 的符号**：假想整个空间刚体绕位于 $(l_1, 0, 0)$ 的 $+z$ 轴逆时针（$+q_2$）转动，位于肘部左侧距离 $l_1$ 处的**基座原点 $(0,0,0)$** 会向**下方（$-y$ 方向）**运动，线速度恰为 $-l_1 \dot q_2 \hat{y}$，因此 $v_2 = (0, -l_1, 0)^T$ 绝不会背反符号！
+
+3. **刚体螺旋矩阵指数展开（MR Eq. 3.88）**：当 $\|\omega\|_2 = 1$ 时，对反对称矩阵 $[\omega] \in \mathfrak{so}(3)$：
+   $$
+   e^{[S]\theta} = \begin{bmatrix} e^{[\omega]\theta} & G(\theta)v \\ 0_{1\times 3} & 1 \end{bmatrix},
+   \quad
+   \text{其中 }\begin{cases}
+   e^{[\omega]\theta} = I_3 + \sin\theta[\omega] + (1 - \cos\theta)[\omega]^2 \\
+   G(\theta) = I_3 \theta + (1 - \cos\theta)[\omega] + (\theta - \sin\theta)[\omega]^2
+   \end{cases}
+   $$
+   对 $\omega = \hat{z} = (0,0,1)^T$ 且 $v \perp \omega$（即 $v_z = 0$），注意到 $[\hat{z}]^3 = -[\hat{z}]$，在 $xy$ 子空间上 $[\hat{z}]^2 v = -v$，故 $G(\theta)v$ 极度简化为：
+   $$
+   G(\theta)v = \theta v + (1 - \cos\theta)[\hat{z}]v + (\theta - \sin\theta)(-v) = \sin\theta\, v + (1 - \cos\theta)(\hat{z} \times v)
+   $$
+   - 对关节 2（$\theta = q_2,\ v_2 = (0, -l_1, 0)^T,\ \hat{z}\times v_2 = (l_1, 0, 0)^T$）：
+     $$
+     G(q_2)v_2 = \begin{bmatrix} l_1(1 - c_2) \\ -l_1 s_2 \\ 0 \end{bmatrix}
+     \implies
+     e^{[S_2]q_2} = \begin{bmatrix} R_z(q_2) & \begin{bmatrix} l_1(1 - c_2) \\ -l_1 s_2 \\ 0 \end{bmatrix} \\ 0 & 1 \end{bmatrix}
+     $$
+   - 右乘 $M$：位置部分变为 $R_z(q_2)\begin{bmatrix} l_1 + l_2 \\ 0 \\ 0 \end{bmatrix} + \begin{bmatrix} l_1(1 - c_2) \\ -l_1 s_2 \\ 0 \end{bmatrix} = \begin{bmatrix} (l_1+l_2)c_2 + l_1 - l_1 c_2 \\ (l_1+l_2)s_2 - l_1 s_2 \\ 0 \end{bmatrix} = \begin{bmatrix} l_1 + l_2 c_2 \\ l_2 s_2 \\ 0 \end{bmatrix}$。
+   - 再左乘 $e^{[S_1]q_1} = \begin{bmatrix} R_z(q_1) & 0 \\ 0 & 1 \end{bmatrix}$：
+     $$
+     R_{sb}(q) = R_z(q_1)R_z(q_2) = R_z(q_1 + q_2), \quad
+     p_{sb}(q) = R_z(q_1)\begin{bmatrix} l_1 + l_2 c_2 \\ l_2 s_2 \\ 0 \end{bmatrix} = \begin{bmatrix} l_1 c_1 + l_2(c_1 c_2 - s_1 s_2) \\ l_1 s_1 + l_2(s_1 c_2 + c_1 s_2) \\ 0 \end{bmatrix} = \begin{bmatrix} l_1 c_1 + l_2 c_{12} \\ l_1 s_1 + l_2 s_{12} \\ 0 \end{bmatrix}
+     $$
+   两法在位置与姿态上**解析恒等**。
+
+---
+
+## 4. 闭式逆运动学（Closed-Form IK）、双分支几何与防御契约
+
+### 4.1 余弦定理与双 `atan2` 精确解算
+给定目标笛卡尔坐标 $p = (x, y)^T$，记径向距离平方 $r^2 = x^2 + y^2$。将正运动学平方相加消去 $q_1$：
+$$
+x^2 + y^2 = (l_1 c_1 + l_2 c_{12})^2 + (l_1 s_1 + l_2 s_{12})^2 = l_1^2 + l_2^2 + 2 l_1 l_2 (c_1 c_{12} + s_1 s_{12}) = l_1^2 + l_2^2 + 2 l_1 l_2 \cos q_2
+$$
+从而得到肘关节余弦不变量：
+$$
+c_2 \triangleq \cos q_2 = \frac{x^2 + y^2 - l_1^2 - l_2^2}{2 l_1 l_2}
+$$
+当 $|c_2| \le 1$ 时，存在对称双解 $s_2 = \pm\sqrt{1 - c_2^2}$，由双参数反正切确定 $q_2 \in [-\pi, \pi]$：
+$$
+q_2 = \operatorname{atan2}(s_2,\ c_2) = \pm\operatorname{atan2}\!\left(\sqrt{1 - c_2^2},\ c_2\right)
+$$
+接着求肩关节角 $q_1$：将目标向量 $(x, y)^T$ 展开在以大臂方向 $(\cos q_1, \sin q_1)$ 和正交方向 $(-\sin q_1, \cos q_1)$ 构成的旋转系下：
+$$
+\begin{bmatrix} x \\ y \end{bmatrix} = R_z(q_1) \begin{bmatrix} l_1 + l_2 c_2 \\ l_2 s_2 \end{bmatrix}
+$$
+设目标点极角为 $\gamma = \operatorname{atan2}(y, x)$，基座-肘-末端三角形在基座处的内偏角为 $\beta = \operatorname{atan2}(l_2 s_2,\ l_1 + l_2 c_2)$（注意 $l_1 + l_2 c_2$ 在 $l_1 < l_2$ 且钝角折叠时可为负！**绝对禁止写 $\arctan(\frac{l_2 s_2}{l_1 + l_2 c_2})$**，必须用二元 `atan2` 保留分母正负号象限信息！），两边取极角并包裹到 $(-\pi, \pi]$ 即得：
+$$
+q_1 = \operatorname{wrap\_to\_pi}\!\Big(\operatorname{atan2}(y, x) - \operatorname{atan2}(l_2 \sin q_2,\ l_1 + l_2 \cos q_2)\Big)
+$$
+
+### 4.2 `elbow-down` 与 `elbow-up` 分支约定
+在竖直 $xy$ 右手系（$+x$ 向右，$+y$ 向上）中，沿基座指向目标点 $p$ 的有向直线观察：
+- **`branch="down"`（约定对应 $q_2 \ge 0$，$s_2 = +\sqrt{1 - c_2^2}$）**：当目标在第一象限（如 $p=(1,1)$）时，大臂偏向目标连线下方/右侧，小臂逆时针向上折回（例如 $l_1=l_2=1, p=(1,1) \implies q = (0, +\pi/2)$，肘点在 $(1, 0)$，位于连线下方）。
+- **`branch="up"`（约定对应 $q_2 \le 0$，$s_2 = -\sqrt{1 - c_2^2}$）**：大臂偏向目标连线上方/左侧，小臂顺时针向下折回（同例 $q = (+\pi/2, -\pi/2)$，肘点在 $(0, 1)$，位于连线上方）。
+> **注意**：文献中当基座悬吊安装或目标位于负半平面（$x < 0$）时，“视觉上下”会随象限翻转，因此**工程代码与接口文档必须以代数不变量 $\sin q_2 \ge 0$ vs $\sin q_2 \le 0$ 作为分支唯一判据**。在连续轨迹跟踪中，若从 $q_2 > 0$ 跳变到 $q_2 < 0$ 必须跨越奇异流形 $q_2 = 0$ 或 $\pm\pi$，非奇异内部严禁切分支！
+
+### 4.3 三级定义域边界与退化点防御契约
+
+```mermaid
+flowchart TD
+    In["输入 p = (x, y), tol = 1e-12"] --> R2["计算 r² = x² + y², c2 = (r² - l1² - l2²) / (2·l1·l2)"]
+    R2 --> Origin{"r < 1e-12 且 |l1 - l2| < 1e-12 ?"}
+    Origin -->|"是 (等长折叠回原点)"| InfSol["无穷多解退化: 固定 q1 = q1_ref (默认 0), q2 = π"]
+    Origin -->|"否"| OutCheck{"|c2| > 1 + tol ?"}
+    OutCheck -->|"是 (真越界: 外超界或内空洞)"| Fail["显式返回失败 (None / UnreachableError)，绝不吐 NaN"]
+    OutCheck -->|"否"| Clamp["边界容差钳位: c2_clamped = clip(c2, -1.0, 1.0)"]
+    Clamp --> Solve["s2 = ±sqrt(1 - c2_clamped²), 双 atan2 求 (q1, q2)"]
+```
+
+- **为什么要区分 `|c2| > 1 + tol` 与 `1 < |c2| <= 1 + tol`？**
+  当测试或轨迹恰好落在外圆边界 $p = ((l_1+l_2)\cos\theta, (l_1+l_2)\sin\theta)$ 时，IEEE-754 浮点平方和完全可能算出 $c_2 = 1 + 2.2\times 10^{-16}$。无容差钳位会导致合法边界点崩溃；而无上限盲目做 `np.clip(c2, -1, 1)` 又会把距离机械臂 10 米远的非法目标静默吸附到边界上掩盖上层规划 bug！**带窄容差带（$\epsilon_{\text{tol}} \approx 10^{-12}$）的钳位 + 超带显式失败**是工业级运动学求解器的唯一正确写法（若确实需要边界投影，单独暴露 `ik_project_to_workspace(p)` 接口）。
+
+---
+
+## 5. MuJoCo MJCF 坐标架约定与最小黄金模板
+
+### 5.1 对齐解析公式的 25 行标准 `arm2r.xml`
+为了使 MuJoCo 三维世界系与我们的二维竖直平面 $(x, y)$ 做到**零坐标重排、零符号翻转**，直接在 `<option>` 中设重力沿 $-y$，连杆沿局部 $+x$ 延伸，铰链轴沿 $+z$：
+
+```xml
+<mujoco model="planar_2r_vertical">
+  <compiler angle="radian" coordinate="local"/>
+  <option timestep="0.001" gravity="0 -9.81 0"/>
+
+  <worldbody>
+    <!-- 关节 1 位于世界系原点 (0, 0, 0)，绕 +z 轴右手螺旋旋转 -->
+    <body name="link1" pos="0 0 0">
+      <joint name="joint1" type="hinge" pos="0 0 0" axis="0 0 1"/>
+      <geom name="link1_geom" type="capsule" fromto="0 0 0 0.20 0 0" size="0.012" mass="0.15"/>
+
+      <!-- 关键：link2 的 pos 是相对于父刚体 link1 局部系的偏移 (l1, 0, 0)！ -->
+      <body name="link2" pos="0.20 0 0">
+        <joint name="joint2" type="hinge" pos="0 0 0" axis="0 0 1"/>
+        <geom name="link2_geom" type="capsule" fromto="0 0 0 0.15 0 0" size="0.010" mass="0.10"/>
+        <!-- 关键：末端观测点 ee 是相对于 link2 局部系的偏移 (l2, 0, 0)，不是 (l1+l2, 0, 0)！ -->
+        <site name="ee" pos="0.15 0 0" size="0.015" rgba="1 0 0 1"/>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>
+```
+
+对账代码仅需 5 行（**切记写入 `data.qpos` 后必须调用 `mujoco.mj_kinematics(model, data)` 或 `mj_forward` 刷新正向运动学缓存！**）：
+```python
+data.qpos[:] = [q1, q2]
+mujoco.mj_kinematics(model, data)
+p_mj = data.site("ee").xpos[:2].copy()  # 与 Planar2R(0.20, 0.15).fk([q1, q2]) 误差 < 1e-15!
+```
+
+### 5.2 两大 MJCF / URDF 致命坐标陷阱剖析
+1. **局部相对树（`coordinate="local"`）vs POE 全局零位坐标混淆**：
+   MR 的 POE 中 $M$ 写的是世界系全局坐标 $(l_1 + l_2, 0, 0)$；而 MJCF（默认 `coordinate="local"`）和 URDF 中每个子 `<body>` 与 `<site>` 的 `pos` 都是**在直接父刚体坐标系下的相对平移**。若在 `link2` 内把 `<site name="ee">` 误写为 `pos="0.35 0 0"`，等效小臂长会变成 $0.35\text{ m}$ 而非 $0.15\text{ m}$！
+2. **$xz$ 竖直平面下的右手螺旋反号灾难（`axis="0 1 0"` 陷阱）**：
+   若保留 MuJoCo 默认 `gravity="0 0 -9.81"`（以 $xz$ 平面为竖直面，$+z$ 向上），并随手将转轴设为 `<joint axis="0 1 0"/>`，根据三维叉乘右手定则：
+   $$
+   \hat{y} \times \hat{x} = (0, 1, 0)^T \times (1, 0, 0)^T = (0, 0, -1)^T = -\hat{z}
+   $$
+   绕 $+y$ 轴正向旋转 $\theta > 0$ 会把 $(l, 0, 0)$ 旋向**地板下方** $(l\cos\theta,\ 0,\ -l\sin\theta)$！若坚持使用 $xz$ 竖直平面且希望 $+q$ 向上抬臂，转轴必须设为指向屏幕外观察者的负 $y$ 轴 **`axis="0 -1 0"`**。统一采用上文 $xy$ 平面（`gravity="0 -9.81 0"`, `axis="0 0 1"`）则天然满足 $\hat{z} \times \hat{x} = +\hat{y}$，从根源消灭该隐患。
+
+---
+
+## 6. 工程防坑速查表（Engineering Pitfalls）
+
+| 编号 | 高频坑点 | 外在报错或物理灾难现象 | 数学/底层根因 | 标准工程解法 |
+| :---: | :--- | :--- | :--- | :--- |
+| **P1** | 用 `atan(y/x)` 或 `acos` 求方位角 $q_1$ | 左半平面（$x < 0$）逆解全部跳变 $180^\circ$，或除零崩溃 | $\arctan$ 值域仅 $(-\pi/2, \pi/2)$，丢失分子分母独立符号 | 全程强制使用 `math.atan2(y, x)` / `np.arctan2(y, x)` |
+| **P2** | 裸调 `acos(c2)` 不设边界容差带 | 目标点刚好落在外圆 $r = l_1 + l_2$ 上时偶发吐 `NaN` | 双精度浮点算得 `c2 = 1.0000000000000002 > 1` | $|c_2| > 1 + 10^{-12}$ 显式报错；$1 < |c_2| \le 1 + 10^{-12}$ 钳位至 $\pm 1$ |
+| **P3** | 无条件 `clip(c2, -1, 1)` 吞掉越界异常 | 视觉给错单位（毫米当米传进 `(200, 150)`）机械臂毫无告警直接伸直猛冲 | 静默投影篡改了调用方语义，掩盖坐标系/量纲 bug | 默认 `ik()` 严格失败；需要投影时显式调 `ik_projected()` |
+| **P4** | $l_1 = l_2$ 时输入原点 $(0, 0)$ | `atan2(0, 0)` 与 `l1 + l2*cos(pi) = 0` 触发零除或角度乱跳 | 原点处 $q_2 = \pi$，$q_1$ 退化为一维无穷多解流形 | 前置检测 `r < 1e-12 and abs(l1 - l2) < 1e-12`，固定 $q_1 = q_{\text{ref}}$ |
+| **P5** | MJCF 忘设 `angle="radian"` | 给 `pos` 或关节限位 `range="-3.14 3.14"` 发现只能动 $\pm 3.14^\circ$！ | **早期版本 MuJoCo 默认 `angle="degree"`**（MuJoCo 3.x 默认弧度但旧模板常混用） | 所有 MJCF 首行显式写死 `<compiler angle="radian"/>` |
+| **P6** | 改了 `data.qpos` 直接读 `site_xpos` | 读出的永远是上一帧坐标或全零 `(0, 0, 0)` | MuJoCo 数据采用惰性派生缓存，改状态不自动触发正向几何刷算 | 每次写 `data.qpos` 后必须立即调用 `mujoco.mj_kinematics(model, data)` |
+| **P7** | POE 中把 $v_i$ 写成 $+\omega_i \times a_i$ | `fk_poe` 算出的肘部以后连杆平移方向全部反号 | 刚体绕过 $a_i$ 的轴转动，空间原点速度为 $\dot p_0 = \omega_i \times (0 - a_i) = -\omega_i \times a_i$ | 牢记公式 $v_i = -\omega_i \times a_i$，并用零位微转物理直觉口算核验符号 |
